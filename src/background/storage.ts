@@ -204,6 +204,23 @@ export const sessionStore = {
 };
 
 /**
+ * Shut content scripts out of storage.local, so a web page can neither read
+ * nor plant data there, including when it's the fallback for IndexedDB.
+ * Chrome allows this for storage.local from version 140. Firefox doesn't yet
+ * (bug 1724754) and older Chrome refuses it; both keep working as before.
+ */
+export const restrictStorageLocal = async (): Promise<void> => {
+    const local = browser.storage.local as typeof browser.storage.local & {
+        setAccessLevel?: (details: { accessLevel: "TRUSTED_CONTEXTS" }) => Promise<void>;
+    };
+    try {
+        await local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+    } catch {
+        // Not supported for storage.local in this browser
+    }
+};
+
+/**
  * Older versions fell back to "session_"-prefixed keys in storage.local when
  * storage.session was missing. Delete any such copies left on disk. Goes
  * through localStore, because the move out of storage.local copies them into

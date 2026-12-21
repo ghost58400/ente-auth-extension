@@ -123,3 +123,21 @@ test("session copies older versions left in storage.local are deleted after the 
     assert.equal(b.local.size, 0);
     assert.deepEqual([...db.data.keys()], ["authToken"]);
 });
+
+test("storage.local is shut to content scripts where the browser allows it", async () => {
+    const b = fakeBrowser();
+    const calls = [];
+    b.browser.storage.local.setAccessLevel = async (details) => void calls.push(details.accessLevel);
+    await loadStorage(fakeDb(), b).restrictStorageLocal();
+    assert.deepEqual(calls, ["TRUSTED_CONTEXTS"]);
+});
+
+test("browsers that can't restrict storage.local keep working", async () => {
+    const missing = fakeBrowser();
+    await loadStorage(fakeDb(), missing).restrictStorageLocal();
+    const refused = fakeBrowser();
+    refused.browser.storage.local.setAccessLevel = async () => {
+        throw new Error("Only supported for session storage");
+    };
+    await loadStorage(fakeDb(), refused).restrictStorageLocal();
+});

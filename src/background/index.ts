@@ -14,7 +14,7 @@ import type {
     ExtensionResponse,
 } from "@shared/types";
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
-import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage, removeLegacySessionCopies } from "./storage";
+import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage, removeLegacySessionCopies, restrictStorageLocal } from "./storage";
 import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
 import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vault-session";
 import { scanQRFromPage } from "./qr-scanner";
@@ -218,6 +218,7 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
 const init = async () => {
     console.log("Duckey background script initialized");
 
+    void restrictStorageLocal();
     removeLegacySessionCopies().catch(console.error);
 
     // Set up periodic sync alarm and configure API URL
