@@ -9,12 +9,23 @@ import { getAuthState } from "./auth";
 import { getCodes, getTimeOffset } from "./sync";
 
 /**
- * True if the value matches the previous, current or next code of any of the
- * user's codes (allowing for slow typing and clock drift). Null when the vault
- * is locked or logged out, so it can't be checked.
+ * Checks allowed per minute, across all tabs. A person typing codes needs a
+ * few; a compromised page trying values to find a valid code needs thousands.
  */
-export const isOwnCode = async (value: string): Promise<boolean | null> => {
+const CHECKS_PER_MINUTE = 10;
+const recentChecks: number[] = [];
+
+/**
+ * True if the value matches the previous, current or next code of any of the
+ * user's codes (allowing for slow typing and clock drift). Null when it can't
+ * be checked: the vault is locked or logged out, or too many checks were made
+ * in the last minute.
+ */
+export const isOwnCode = async (value: string, now = Date.now()): Promise<boolean | null> => {
     if (!/^\d{6,8}$/.test(value)) return false;
+    while (recentChecks.length > 0 && now - recentChecks[0]! >= 60_000) recentChecks.shift();
+    if (recentChecks.length >= CHECKS_PER_MINUTE) return null;
+    recentChecks.push(now);
     const auth = await getAuthState();
     if (!auth.isLoggedIn || !auth.isUnlocked) return null;
 
