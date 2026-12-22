@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>54. LinkedIn: authenticator code in a field named for phone verification</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>54. LinkedIn: authenticator code in a field named for phone verification</h1>
+    <div class="expect yes">Should show icon &mdash; the page asks for an authenticator app code</div>
+
+    <main class="app__content">
+        <div id="auth-app-div">
+            <h2>Enter the code you see on your authenticator app</h2>
+            <form id="two-step-challenge" class="form__wrapper pin-verification-form flex__expandable--mobile" action="#" method="post">
+                <div class="form__content">
+                    <input class="form__input--text input_verification_pin" name="pin" maxlength="6" pattern="[0-9]*" autocorrect="off" role="textbox" autocomplete="off" aria-label="Please enter the code here" aria-describedby="phone-pin-error" id="input__phone_verification_pin" aria-required="true" type="tel" />
+                    <div id="phone-pin-error"></div>
+                    <label><input type="checkbox" name="recognizedDevice" /> Recognize this device in the future</label>
+                </div>
+                <button type="submit">Submit</button>
+            </form>
+        </div>
+    </main>
+
+    <p class="hint">
+        Field and parents from issue #130. The id contains "phone" and the form's class contains "mobile", both exclusion words. The heading's exact position is a guess: the report gives only its text.
+    </p>
+</body>
+</html>

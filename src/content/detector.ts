@@ -287,6 +287,15 @@ const CONTAINER_EXCLUSION_PATTERNS = EXCLUSION_PATTERNS.filter(
 );
 
 /**
+ * Whether an exclusion word only names a phone. On its own that is weak
+ * evidence of an SMS code: www.linkedin.com uses phone-named markup for its
+ * authenticator step (issue #130), where the field has the id
+ * "input__phone_verification_pin", and its form's class has the layout
+ * modifier "flex__expandable--mobile".
+ */
+const isPhoneWord = (pattern: string): boolean => /phone|mobile/.test(pattern);
+
+/**
  * A masked phone number or email address ("********8292", "(•••) •••-1234",
  * "j***@example.com"). Pages show these when they've sent a code to that
  * destination, which an authenticator app never needs.
@@ -557,6 +566,9 @@ const getExclusionReason = (input: HTMLInputElement): string | null => {
         input.getAttribute("aria-label"),
         dataAttrsText,
     ].filter(Boolean).join(" ");
+    // The words the user sees, which count even where phone words in the
+    // field's markup don't
+    const visibleText = [input.placeholder, input.getAttribute("aria-label")].filter(Boolean).join(" ");
 
     const inputLabel = findLabelForInput(input);
     const inputContainer = input.closest("form, fieldset, [role='group']") || input.parentElement?.parentElement;
@@ -568,10 +580,24 @@ const getExclusionReason = (input: HTMLInputElement): string | null => {
     const nonMfaToken = autocompleteTokens.find((token) => NON_MFA_AUTOCOMPLETE_TOKEN.test(token));
     if (nonMfaToken) return `autocomplete is "${nonMfaToken}"`;
 
+    // Phone words in the markup don't count when the page asks for an
+    // authenticator app's code; the out-of-band text checks below still do.
+    const ignorePhoneWords =
+        EXCLUSION_PATTERNS.some(
+            (pattern) => isPhoneWord(pattern) && matchesPattern(`${inputText} ${containerText ?? ""}`, [pattern])
+        ) && asksForAuthenticatorAppCode(input);
+    const markupPatterns = (patterns: string[]): string[] =>
+        ignorePhoneWords ? patterns.filter((pattern) => !isPhoneWord(pattern)) : patterns;
+
     const nonMfa =
-        found("field attributes (name, id, class, placeholder, aria-label, data-*)", inputText, EXCLUSION_PATTERNS) ??
+        found(
+            "field attributes (name, id, class, placeholder, aria-label, data-*)",
+            inputText,
+            markupPatterns(EXCLUSION_PATTERNS)
+        ) ??
+        found("placeholder or aria-label", visibleText, EXCLUSION_PATTERNS) ??
         found("label", inputLabel?.textContent, EXCLUSION_PATTERNS) ??
-        found("container id/class", containerText, CONTAINER_EXCLUSION_PATTERNS);
+        found("container id/class", containerText, markupPatterns(CONTAINER_EXCLUSION_PATTERNS));
     if (nonMfa) return nonMfa;
 
     // Out-of-band delivery hints (SMS / email / voice)
@@ -656,6 +682,24 @@ const AUTHENTICATOR_APP_WORDING = /authenticat(?:or|ion) app/i;
 
 /** Wording that asks for a saved backup code instead of an app's code. */
 const RECOVERY_CODE_WORDING = /(?:recovery|backup) code/i;
+
+/**
+ * A sentence asking for the code from an authenticator app ("Enter the code
+ * you see on your authenticator app"). Stricter than AUTHENTICATOR_APP_WORDING,
+ * which also matches an SMS page offering the app as another option.
+ */
+const CODE_FROM_APP_WORDING = /\bcode\b[^.?!]{0,60}authenticat(?:or|ion) app/i;
+
+/**
+ * Whether the input is alone in its field group and the prose in or above the
+ * group asks for an authenticator app's code, not a recovery code.
+ */
+const asksForAuthenticatorAppCode = (input: HTMLInputElement): boolean => {
+    const group = getSoleFieldGroup(input);
+    if (!group) return false;
+    const text = `${getTextBefore(group, 500)} ${getProseText(group, 1500)}`;
+    return CODE_FROM_APP_WORDING.test(text) && !RECOVERY_CODE_WORDING.test(text);
+};
 
 /**
  * Whether the input is named just "code" or "token" and the prose in or above
