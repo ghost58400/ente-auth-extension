@@ -429,8 +429,8 @@ const handleMessage = async (
             const authState: AutofillAuthState = { isLoggedIn, isUnlocked };
             const codes = await getCodes();
             setCustomMappings(await customMappingsStorage.getMappings());
-            const { matchByName } = await settingsStorage.getSettings();
-            const matches = matchCodesToDomain(codes, senderHostname(sender), { matchByName });
+            const { matchByName, addedSitesOnly } = await settingsStorage.getSettings();
+            const matches = matchCodesToDomain(codes, senderHostname(sender), { matchByName, addedSitesOnly });
             const timeOffset = await getTimeOffset();
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };

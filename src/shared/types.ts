@@ -112,6 +112,8 @@ export interface ExtensionSettings {
     suggestDetectionReports: boolean;
     /** Also match a code to a site with the same name (Vaultwarden on vaultwarden.org). Default: true */
     matchByName: boolean;
+    /** Give pages codes only on sites the user added. The popup still suggests codes elsewhere. Default: false */
+    addedSitesOnly: boolean;
     /** Mask codes in the toolbar popup until clicked. Default: false */
     hideCodes: boolean;
 }
@@ -133,6 +135,7 @@ export const defaultSettings: ExtensionSettings = {
     sortOrder: "issuer",
     suggestDetectionReports: true,
     matchByName: true,
+    addedSitesOnly: false,
     hideCodes: false,
 };
 

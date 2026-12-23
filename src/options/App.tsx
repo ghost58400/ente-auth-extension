@@ -585,6 +585,16 @@ export const App: React.FC = () => {
                                     onChange={() => handleToggle("matchByName")}
                                 />
                             </Row>
+                            <Row
+                                title="Only use sites I added"
+                                description="On other sites, codes stay in the toolbar popup until you pick one with “Remember for this site”."
+                            >
+                                <Switch
+                                    label="Only use sites I added"
+                                    checked={settings.addedSitesOnly}
+                                    onChange={() => handleToggle("addedSitesOnly")}
+                                />
+                            </Row>
                             <Row title="Show autofill icon in code fields" description="Click it to pick a code.">
                                 <Switch
                                     label="Show autofill icon in code fields"

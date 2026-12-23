@@ -113,6 +113,19 @@ test("name matches are listed alongside, and below, stronger matches", () => {
     matcher.setCustomMappings([]);
 });
 
+test("with added sites only, just custom mappings match", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code("GitHub"), code("example.org"), code("Vaultwarden")];
+    const ids = (host) => Array.from(
+        matcher.matchCodesToDomain(codes, host, { matchByName: true, addedSitesOnly: true }), (m) => m.code.id
+    );
+    for (const host of ["github.com", "example.org", "vaultwarden.org"]) assert.deepEqual(ids(host), []);
+    matcher.setCustomMappings([{ domain: "github.com", issuer: "GitHub", createdAt: 0 }]);
+    assert.deepEqual(ids("github.com"), ["GitHub"]);
+    assert.deepEqual(ids("example.org"), []);
+    matcher.setCustomMappings([]);
+});
+
 test("name matching is on by default and can be turned off", async () => {
     for (const [stored, expected] of [[undefined, true], [{}, true], [{ matchByName: false }, false]]) {
         const load = createLoader({ "@shared/browser": { browser: {

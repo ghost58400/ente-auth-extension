@@ -368,6 +368,7 @@ export const settingsStorage = {
             sortOrder: stored?.sortOrder ?? "issuer",
             suggestDetectionReports: stored?.suggestDetectionReports ?? true,
             matchByName: stored?.matchByName ?? true,
+            addedSitesOnly: stored?.addedSitesOnly ?? false,
             hideCodes: stored?.hideCodes ?? false,
         };
     },

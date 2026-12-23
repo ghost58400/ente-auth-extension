@@ -174,6 +174,10 @@ matches a site with the same name, like "Vaultwarden" on vaultwarden.org, and is
 filled and submitted like any other match. A look-alike site under another
 suffix can share the name, so turn it off to match only the ways above.
 
+With "Only use sites I added" on (off by default), a page gets a code only
+through a custom domain mapping. On any other site, pick the code in the toolbar
+popup with "Remember for this site".
+
 ## Privacy
 
 Duckey has no analytics or tracking, and it only talks to the Ente server you sign in to. See [PRIVACY.md](PRIVACY.md) for details.

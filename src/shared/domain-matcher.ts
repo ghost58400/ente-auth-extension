@@ -136,12 +136,13 @@ const mostSpecificMappings = (hostname: string): CustomDomainMapping[] => {
  * @param codes The list of codes to search.
  * @param domain The domain to match against.
  * @param options.matchByName Also match codes named like the site.
+ * @param options.addedSitesOnly Match only through custom mappings.
  * @returns Sorted list of matches with confidence scores.
  */
 export const matchCodesToDomain = (
     codes: Code[],
     domain: string,
-    { matchByName = false }: { matchByName?: boolean } = {}
+    { matchByName = false, addedSitesOnly = false }: { matchByName?: boolean; addedSitesOnly?: boolean } = {}
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
     // No site (about:blank, data:, file: frames, which any page can make):
@@ -168,6 +169,8 @@ export const matchCodesToDomain = (
         ) {
             confidence = 0.99;
         }
+
+        if (confidence === 0 && addedSitesOnly) continue;
 
         // 1. Exact match (confidence: 1.0)
         if (confidence === 0) {
