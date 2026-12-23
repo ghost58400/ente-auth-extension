@@ -15,25 +15,23 @@ on:
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # Runs the build dependencies, so it gets no store secret and a read-only token
   build:
     runs-on: ubuntu-latest
 
-    env:
-      # Expose only boolean flags at job level so step `if:` conditions can test
-      # whether store credentials are configured without exposing secret values
-      # during `npm ci` or build steps.
-      HAS_AMO: ${{ secrets.AMO_JWT_ISSUER != '' }}
-      HAS_CWS: ${{ secrets.CWS_REFRESH_TOKEN != '' }}
-      HAS_EDGE: ${{ secrets.EDGE_API_KEY != '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Re-running a release by hand: build from the existing tag rather than the
       # branch head, so the artifacts and release notes match the tagged release.
@@ -76,6 +74,7 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "commit=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       - name: Check manifest versions match
         run: |
@@ -102,11 +101,57 @@ jobs:
       - name: Create source zip
         run: git archive --format=zip -o duckey-source-${{ steps.version.outputs.version }}.zip HEAD
 
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          if-no-files-found: error
+          path: |
+            dist-firefox
+            *.zip
+
+  # Holds the store secrets, and never runs the build
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    env:
+      # Expose only boolean flags at job level so step `if:` conditions can test
+      # whether store credentials are configured without exposing secret values
+      # to every step.
+      HAS_AMO: ${{ secrets.AMO_JWT_ISSUER != '' }}
+      HAS_CWS: ${{ secrets.CWS_REFRESH_TOKEN != '' }}
+      HAS_EDGE: ${{ secrets.EDGE_API_KEY != '' }}
+
+    steps:
+      - name: Checkout the commit that was built
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+
       # web-ext and chrome-webstore-upload-cli are exact devDependencies, so
       # npm ci installs the versions in package-lock.json (checked against
       # their integrity hashes) before any store secret is in the
       # environment. --no-install makes npx fail rather than download a
       # different version.
+      - name: Install store tools
+        run: npm ci --ignore-scripts
+
       - name: Sign / publish Firefox extension
         if: ${{ env.HAS_AMO == 'true' && vars.STORE_PUBLISH != 'off' && !contains(github.event.inputs.skip, 'firefox') }}
         env:
@@ -117,13 +162,13 @@ jobs:
           if [ "$AMO_CHANNEL" = "listed" ]; then
             # Listed versions are signed after AMO review, so don't wait for an .xpi.
             npx --no-install web-ext sign --source-dir=dist-firefox --channel=listed \
-              --upload-source-code=duckey-source-${{ steps.version.outputs.version }}.zip \
+              --upload-source-code=duckey-source-${{ needs.build.outputs.version }}.zip \
               --approval-timeout=0 \
               --api-key=$AMO_JWT_ISSUER --api-secret=$AMO_JWT_SECRET
           else
             npx --no-install web-ext sign --source-dir=dist-firefox --channel=unlisted \
               --api-key=$AMO_JWT_ISSUER --api-secret=$AMO_JWT_SECRET
-            mv web-ext-artifacts/*.xpi duckey-firefox-${{ steps.version.outputs.version }}.xpi
+            mv web-ext-artifacts/*.xpi duckey-firefox-${{ needs.build.outputs.version }}.xpi
           fi
 
       - name: Publish to Chrome Web Store
@@ -135,7 +180,7 @@ jobs:
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
         run: |
           npx --no-install chrome-webstore-upload upload \
-            --source duckey-chrome-${{ steps.version.outputs.version }}.zip \
+            --source duckey-chrome-${{ needs.build.outputs.version }}.zip \
             --extension-id "$CWS_EXTENSION_ID" \
             --client-id "$CWS_CLIENT_ID" \
             --client-secret "$CWS_CLIENT_SECRET" \
@@ -152,7 +197,7 @@ jobs:
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
         with:
           product-id: ${{ secrets.EDGE_PRODUCT_ID }}
-          zip-path: duckey-chrome-${{ steps.version.outputs.version }}.zip
+          zip-path: duckey-chrome-${{ needs.build.outputs.version }}.zip
           client-id: ${{ secrets.EDGE_CLIENT_ID }}
           api-key: ${{ secrets.EDGE_API_KEY }}
 
@@ -162,7 +207,7 @@ jobs:
       - name: Generate Release Notes
         id: release_notes
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
@@ -193,14 +238,14 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          name: v${{ steps.version.outputs.version }}
-          tag_name: v${{ steps.version.outputs.version }}
+          name: v${{ needs.build.outputs.version }}
+          tag_name: v${{ needs.build.outputs.version }}
           body: ${{ steps.release_notes.outputs.notes }}
           fail_on_unmatched_files: false
           files: |
-            duckey-chrome-${{ steps.version.outputs.version }}.zip
-            duckey-firefox-${{ steps.version.outputs.version }}.zip
-            duckey-firefox-${{ steps.version.outputs.version }}.xpi
-            duckey-source-${{ steps.version.outputs.version }}.zip
+            duckey-chrome-${{ needs.build.outputs.version }}.zip
+            duckey-firefox-${{ needs.build.outputs.version }}.zip
+            duckey-firefox-${{ needs.build.outputs.version }}.xpi
+            duckey-source-${{ needs.build.outputs.version }}.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
